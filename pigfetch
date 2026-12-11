@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# pigfetch — a tiny fetch tool with a pig mascot
+
+BOLD=$'\033[1m'
+PINK=$'\033[38;5;218m'
+CYAN=$'\033[36m'
+RESET=$'\033[0m'
+
+# ---- gather info ----
+user_host="${USER}@$(hostname -s)"
+os="$(
+  if [[ -r /etc/os-release ]]; then
+    . /etc/os-release
+    echo "${PRETTY_NAME:-$NAME}"
+  else
+    uname -sr
+  fi
+)"
+kernel="$(uname -r)"
+uptime_s="$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)"
+uptime="$((uptime_s / 3600))h $(((uptime_s % 3600) / 60))m"
+shell="$(basename "${SHELL:-unknown}")"
+
+if command -v pacman >/dev/null 2>&1; then
+  pkgs="$(pacman -Qq 2>/dev/null | wc -l) (pacman)"
+else
+  pkgs="?"
+fi
+
+mem_used="$(awk '/MemTotal/ {total=$2} /MemAvailable/ {avail=$2} END {printf "%.1f/%.1f GiB", (total-avail)/1048576, total/1048576}' /proc/meminfo)"
+cpu="$(grep -m1 'model name' /proc/cpuinfo | cut -d':' -f2 | sed 's/^ //')"
+
+# ---- desktop / window manager detection ----
+if [[ -n $HYPRLAND_INSTANCE_SIGNATURE ]]; then
+  wm="Hyprland"
+elif [[ -n $SWAYSOCK ]]; then
+  wm="Sway"
+elif [[ -n $NIRI_SOCKET ]]; then
+  wm="niri"
+elif [[ -n $WAYLAND_DISPLAY ]]; then
+  wm="Wayland (${WAYLAND_DISPLAY})"
+elif [[ -n $DISPLAY ]]; then
+  wm=$(ps -e | grep -E '^(i3|openbox|mutter|kwin|xfwm4|fluxbox|bspwm|dwm)' | awk '{print $4}' | head -1)
+  wm="${wm:-X11}"
+else
+  wm="none (TTY)"
+fi
+de="${XDG_CURRENT_DESKTOP:-unknown}"
+
+# ---- ascii art (pig, bigger) ----
+raw_pig="$(cat <<'EOF'
+   _,--.       ,--._
+   \  > `-"""-' <  /
+    `-.         .-'
+      / 'e___e` \
+     (   (o o)   )
+     _\_  `='  _/_
+    / /|`-._.-'|\ \
+   / /||_______||\ \
+ _/ /_||=======||_\ \_
+/ _/==||       ||==\_ \
+`'(   ^^       ^^   )`'
+   \               /
+    \______|______/
+    |______|______|
+      )__|   |__(
+     /   ]   [   \
+     `--'     `--'
+EOF
+)"
+pig=()
+while IFS= read -r line; do
+  pig+=("${PINK}${line}${RESET}")
+done <<< "$raw_pig"
+
+# ---- info lines ----
+info=(
+"${BOLD}${PINK}${user_host}${RESET}"
+"${CYAN}OS:${RESET}      $os"
+"${CYAN}Kernel:${RESET}  $kernel"
+"${CYAN}Uptime:${RESET}  $uptime"
+"${CYAN}Packages:${RESET} $pkgs"
+"${CYAN}Shell:${RESET}   $shell"
+"${CYAN}DE:${RESET}      $de"
+"${CYAN}WM:${RESET}      $wm"
+"${CYAN}CPU:${RESET}     $cpu"
+"${CYAN}Memory:${RESET}  $mem_used"
+)
+
+# ---- print side by side ----
+for i in "${!pig[@]}"; do
+  printf '%s   %s\n' "${pig[$i]}" "${info[$i]:-}"
+done
+extra=$(( ${#info[@]} - ${#pig[@]} ))
+if (( extra > 0 )); then
+  for (( j=${#pig[@]}; j<${#info[@]}; j++ )); do
+    printf '                    %s\n' "${info[$j]}"
+  done
+fi
